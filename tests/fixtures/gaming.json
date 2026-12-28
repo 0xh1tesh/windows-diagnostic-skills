@@ -1,0 +1,9 @@
+[
+  {"case":"battery and two adapters","graphics.adapters":2,"power.source":"battery","graphics.controller_shortcut":false,"desktop.menu_delay_ms":400,"expected":[]},
+  {"case":"graphics reset","reliability.display_resets":2,"expected":["display_resets"]},
+  {"case":"one GPU sample","graphics.peak_3d_percent":100,"expected":[]},
+  {"case":"transient 3D peak","gpu_3d_percent":[100,3,4,9],"expected":[]},
+  {"case":"repeated 3D demand","gpu_3d_percent":[95,96,null,99],"expected":["gpu_3d_busy"]},
+  {"case":"one reduced CPU ceiling is inconclusive","hardware.cpu_limit_percent":62,"hardware.cpu_package_c":86,"expected":[]},
+  {"case":"firmware event","reliability.firmware_throttle_events":4,"expected":["firmware_limit"]}
+]

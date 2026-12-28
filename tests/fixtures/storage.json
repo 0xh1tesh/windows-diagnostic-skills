@@ -1,0 +1,8 @@
+[
+  {"case":"recent SSD","system_drive":"D:","free_gib":68,"free_percent":32,"disk_media":"ssd","maintenance":"recent","expected":[]},
+  {"case":"overdue per provider","disk_media":"ssd","maintenance":"needed","expected":["maintenance_review"]},
+  {"case":"unmapped storage","free_gib":35,"free_percent":48,"expected":[]},
+  {"case":"nearly full system drive","free_gib":1,"free_percent":0.7,"expected":["low_space"]},
+  {"case":"small percentage on very large drive","free_gib":64,"free_percent":2,"expected":[]},
+  {"case":"hardware alert","disk_health":"unhealthy","expected":["drive_warning"]}
+]

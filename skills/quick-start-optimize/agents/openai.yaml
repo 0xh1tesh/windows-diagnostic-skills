@@ -1,0 +1,4 @@
+interface:
+  display_name: "Quick Start Optimize"
+  short_description: "Personalize a Windows performance check in chat"
+  default_prompt: "$quick-start-optimize Ask what I want to improve, then propose a measured fix before making any changes."

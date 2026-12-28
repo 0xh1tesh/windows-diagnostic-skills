@@ -1,0 +1,27 @@
+# Keep only the chat suite, package definition and its verification files.
+/*
+!/.gitignore
+!/AGENTS.md
+!/README.md
+!/Build.ps1
+!/skills/
+/skills/*
+!/skills/quick-start-optimize/
+!/skills/pc-*/
+!/skills/windows-pc-diagnostics/
+!/packaging/
+/packaging/*
+!/packaging/antigravity-chat/
+!/tests/
+/tests/*
+!/tests/*.ps1
+/tests/*Trial*.ps1
+!/tests/fixtures/
+
+# Private data and generated files
+.env*
+*.pem
+*.log
+*.zip
+report.json
+*.diagnostic.json

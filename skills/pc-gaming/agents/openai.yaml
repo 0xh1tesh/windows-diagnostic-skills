@@ -1,0 +1,4 @@
+interface:
+  display_name: "PC Gaming"
+  short_description: "Investigate stutter and low FPS during normal play"
+  default_prompt: "$pc-gaming Find out why my game stutters."

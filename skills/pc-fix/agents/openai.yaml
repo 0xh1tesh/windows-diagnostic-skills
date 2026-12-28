@@ -1,0 +1,4 @@
+interface:
+  display_name: "PC Fix"
+  short_description: "Propose one fix, then apply it only with approval"
+  default_prompt: "$pc-fix Use my latest results to propose one reversible fix. Ask first."

@@ -1,0 +1,9 @@
+[
+  {"case":"registered services alone","startup.registered_commands":30,"startup.services_running":100,"startup.spooler_running":false,"startup.hypervisor_present":true,"expected":[]},
+  {"case":"single long boot","startup.boot_samples":1,"startup.latest_boot_ms":160000,"startup.median_boot_ms":160000,"expected":[]},
+  {"case":"consistent long boots","startup.boot_samples":4,"startup.latest_boot_ms":126000,"startup.median_boot_ms":110000,"expected":["slow_boot"]},
+  {"case":"lone crash","reliability.app_crashes":1,"expected":[]},
+  {"case":"repeated stalls","reliability.app_hangs":3,"reliability.app_crashes":4,"expected":["app_instability"]},
+  {"case":"device problem code","device.problem_count":1,"device.problem_code":10,"expected":["device_review"]},
+  {"case":"disabled by choice","device.problem_count":1,"device.problem_code":22,"expected":[]}
+]

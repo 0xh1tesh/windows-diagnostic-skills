@@ -1,0 +1,7 @@
+[
+  {"case":"recent system drive warning","reliability.disk_bad_blocks":1,"free_gib":0.5,"free_percent":1,"reliability.display_resets":3,"expected":["disk_events","low_space","display_resets"]},
+  {"case":"hardware signal","reliability.whea_errors":3,"reliability.unexpected_restarts":2,"expected":["hardware_events","unexpected_restarts"]},
+  {"case":"healthy","disk_health":"healthy","free_gib":80,"cpu_percent":[4,8,5],"expected":[]},
+  {"case":"confidence within impact","reliability.whea_errors":4,"free_gib":1,"free_percent":2,"sampler_cpu_percent":[8,9,7],"device.problem_count":2,"expected":["low_space","hardware_events","observer_load","device_review"]},
+  {"case":"impact order","reliability.app_hangs":5,"reliability.display_resets":2,"disk_health":"warning","cpu_percent":[95,96,98],"startup.boot_samples":0,"expected":["drive_warning","display_resets","app_instability","cpu_busy"]}
+]
