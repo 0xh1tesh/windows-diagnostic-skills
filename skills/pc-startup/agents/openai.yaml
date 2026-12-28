@@ -1,4 +1,0 @@
-interface:
-  display_name: "PC Startup"
-  short_description: "Separate slow boot from slow sign-in"
-  default_prompt: "$pc-startup Help me find where startup is slow."

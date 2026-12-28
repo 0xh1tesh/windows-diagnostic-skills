@@ -1,4 +1,0 @@
-interface:
-  display_name: "PC Undo"
-  short_description: "Verify and reverse a previously approved PC change"
-  default_prompt: "$pc-undo Check what changed and offer to undo it."

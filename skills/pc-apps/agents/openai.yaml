@@ -1,4 +1,0 @@
-interface:
-  display_name: "PC Apps"
-  short_description: "Rank apps by combined CPU and private RAM"
-  default_prompt: "$pc-apps Which apps are using the most CPU and RAM right now?"

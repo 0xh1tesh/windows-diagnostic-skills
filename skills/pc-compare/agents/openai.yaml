@@ -1,4 +1,0 @@
-interface:
-  display_name: "PC Compare"
-  short_description: "Compare two checks and tell me what improved"
-  default_prompt: "$pc-compare Compare my last two checks and tell me if the change helped."

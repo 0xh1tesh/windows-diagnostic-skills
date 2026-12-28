@@ -9,12 +9,12 @@ $packages = @{
         'scripts/Sampling.ps1','scripts/Worker.ps1'
     )
     'quick-start-optimize' = @(
-        'SKILL.md','agents/openai.yaml','references/agent-guide.md','scripts/Check.ps1','scripts/Guide.ps1',
+        'SKILL.md','references/agent-guide.md','scripts/Check.ps1','scripts/Guide.ps1',
         'scripts/Result.ps1','scripts/Offer.ps1','scripts/SessionFix.ps1','scripts/Windows.ps1'
     )
 }
 foreach ($shortcut in 'pc-apps','pc-crashes','pc-startup','pc-gaming','pc-compare','pc-fix','pc-undo') {
-    $packages[$shortcut] = @('SKILL.md','agents/openai.yaml')
+    $packages[$shortcut] = @('SKILL.md')
 }
 $commands = @()
 $defined = @()
@@ -29,13 +29,10 @@ foreach ($name in $packages.Keys) {
     if ($entry -cnotmatch "\A---\r?\nname: $name\r?\ndescription: [^\r\n]{1,1024}\r?\n---\r?\n") {
         throw "Invalid skill metadata for $name"
     }
+    if ($name -ne 'windows-pc-diagnostics' -and !$entry.Contains("./$name")) {
+        throw "Missing chat shortcut for $name"
+    }
     foreach ($file in $files) {
-        if ($file.Extension -eq '.yaml') {
-            $metadata = Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8
-            if (!$metadata.Contains('$' + $name + ' ') -or !$entry.Contains("./$name") -or
-                $metadata -notmatch 'short_description: "[^"]{25,64}"') { throw "Review chat metadata for $name" }
-            continue
-        }
         if ($file.Extension -eq '.md') {
             $text = Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8
             foreach ($link in [regex]::Matches($text,'\]\(([^)#]+)(?:#[^)]*)?\)')) {
@@ -79,11 +76,4 @@ foreach ($command in $commands) {
     if ($line -cmatch '^\.\s+"\$PSScriptRoot/[a-zA-Z]+\.ps1"$') { continue }
     throw "Review the new diagnostic command: $line"
 }
-$manifestPath = Join-Path (Split-Path $PSScriptRoot) 'packaging/antigravity-chat/plugin.json'
-$manifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
-if ($manifest.name -cne 'windows-pc-chat' -or !$manifest.description -or
-    $manifest.version -notmatch '^\d+\.\d+\.\d+$' -or
-    (Compare-Object @('name','version','description') @($manifest.PSObject.Properties.Name))) {
-    throw 'Review unexpected Antigravity plugin metadata'
-}
-Write-Output 'Chat skill layouts, plugin metadata, local links, syntax and diagnostic commands passed.'
+Write-Output 'Skill layouts, chat shortcuts, local links, syntax and diagnostic commands passed.'

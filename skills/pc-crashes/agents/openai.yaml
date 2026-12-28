@@ -1,4 +1,0 @@
-interface:
-  display_name: "PC Crashes"
-  short_description: "Find recurring Windows crashes and hangs"
-  default_prompt: "$pc-crashes Which apps have been crashing, and when did it last happen?"

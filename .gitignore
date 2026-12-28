@@ -1,4 +1,4 @@
-# Keep only the chat suite, package definition and its verification files.
+# Keep only the skills, build and verification files.
 /*
 !/.gitignore
 !/AGENTS.md
@@ -9,9 +9,6 @@
 !/skills/quick-start-optimize/
 !/skills/pc-*/
 !/skills/windows-pc-diagnostics/
-!/packaging/
-/packaging/*
-!/packaging/antigravity-chat/
 !/tests/
 /tests/*
 !/tests/*.ps1
