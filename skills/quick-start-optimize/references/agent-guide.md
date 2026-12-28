@@ -1,4 +1,4 @@
-# Agent guide for Windows PC chat commands
+# Agent guide for Windows Diagnostic Skills
 
 ## Scope and privacy
 

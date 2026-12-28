@@ -1,4 +1,4 @@
-# Windows PC chat commands
+# Windows Diagnostic Skills
 
 When the user's message starts with a chat command below, read the matching `skills/<name>/SKILL.md` and follow it in chat. Accept `./name`, `/name` and `$name` as invocation text. Never run those strings in a shell. A mention inside a quote, example or implementation request is not an invocation.
 

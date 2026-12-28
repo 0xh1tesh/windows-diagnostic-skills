@@ -4,12 +4,14 @@
 
 Eight chat commands guide an AI agent through Windows performance checks. Start with a symptom, keep the apps you need open, and ask for evidence before changing anything.
 
-[Get started](#get-started) · [Eight commands](#eight-commands) · [Access and privacy](#access-and-privacy) · [Workflow](#workflow) · [Fixes and undo](#fixes-and-undo)
+**Compatible with the Agent Skills format used by Codex, Claude Code, GitHub Copilot, Cursor, Gemini CLI and OpenCode.** One portable bundle works across compatible clients without a separate plugin.
+
+[Get started](#get-started) · [Compatible agents](#compatible-agents) · [Eight commands](#eight-commands) · [Access and privacy](#access-and-privacy) · [Workflow](#workflow) · [Fixes and undo](#fixes-and-undo)
 
 ## Get started
 
 1. Clone this repository or choose **Code → Download ZIP** on GitHub and extract it.
-2. Copy the **nine folders inside [`skills/`](skills/)** into your agent's skills directory. Keep them side by side. Eight folders provide the commands, and [`windows-pc-diagnostics`](skills/windows-pc-diagnostics/) provides the shared read-only checks.
+2. Copy the **nine folders inside [`skills/`](skills/)** into [your agent's skills directory](#compatible-agents). Keep them side by side. Eight folders provide the commands, and [`windows-pc-diagnostics`](skills/windows-pc-diagnostics/) provides the shared read-only checks.
 3. Refresh your agent's skills or start a new conversation. Select **quick-start-optimize** in the skill picker or ask the agent to use it by name.
 
 **Try this in chat**
@@ -22,7 +24,24 @@ Quick Start asks up to three questions before checking the PC. It skips anything
 - **Test** — How will you notice a difference? What should stay untouched?
 - **Access** — Should the agent propose a fix, report findings only, or work from your description?
 
-**Compatibility.** Use an agent that can load `SKILL.md` files and follow references between folders. Live checks require access to the intended Windows 10 or 11 PC with 64-bit Windows PowerShell 5.1 or PowerShell 7. An agent running elsewhere can still review details you share.
+## Compatible agents
+
+Choose **one** location per agent. Project paths start at your workspace root. Personal paths start at your home folder (`~`).
+
+| Agent and official guide | Project folder | Personal folder |
+| --- | --- | --- |
+| [OpenAI Codex](https://developers.openai.com/codex/skills/) | `.agents/skills/` | `~/.agents/skills/` |
+| [Claude Code](https://code.claude.com/docs/en/skills) | `.claude/skills/` | `~/.claude/skills/` |
+| [GitHub Copilot](https://docs.github.com/en/copilot/concepts/customizations/agent-skills) | `.github/skills/` | `~/.copilot/skills/` |
+| [Cursor](https://cursor.com/docs/context/skills) | `.cursor/skills/` | `~/.cursor/skills/` |
+| [Gemini CLI](https://geminicli.com/docs/cli/skills/) | `.gemini/skills/` | `~/.gemini/skills/` |
+| [OpenCode](https://opencode.ai/docs/skills/) | `.opencode/skills/` | `~/.config/opencode/skills/` |
+
+**Using several agents?** Codex, GitHub Copilot, Gemini CLI and OpenCode can share a single installation in `~/.agents/skills/`. For example, Quick Start should land at `~/.agents/skills/quick-start-optimize/SKILL.md`.
+
+**Live checks** require an agent that can read sibling skill folders and run 64-bit Windows PowerShell 5.1 or PowerShell 7 on the intended Windows 10 or 11 PC. If your agent runs elsewhere, choose **No device access** and share only the details you want reviewed.
+
+The table reflects documented `SKILL.md` support. End-to-end testing across all six clients is still pending. Available actions depend on each client's permissions and controls.
 
 The `/` shortcuts below are chat examples. Your client may use a picker or a different prefix. Agents that load this project's [AGENTS.md](AGENTS.md) also recognize `./quick-start-optimize` and `$quick-start-optimize` in chat. No terminal commands are needed to use the skills.
 
