@@ -29,8 +29,9 @@ foreach ($name in $packages.Keys) {
     if ($entry -cnotmatch "\A---\r?\nname: $name\r?\ndescription: [^\r\n]{1,1024}\r?\n---\r?\n") {
         throw "Invalid skill metadata for $name"
     }
-    if ($name -ne 'windows-pc-diagnostics' -and !$entry.Contains("./$name")) {
-        throw "Missing chat shortcut for $name"
+    if ($name -ne 'windows-pc-diagnostics' -and (!$entry.Contains("./$name") -or
+        $entry -notmatch '\bhelp\b' -or $entry -notmatch '\bpreview\b')) {
+        throw "Missing shortcut, help or preview for $name"
     }
     foreach ($file in $files) {
         if ($file.Extension -eq '.md') {

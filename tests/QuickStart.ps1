@@ -24,8 +24,8 @@ Reject { & $entry } 'never open a terminal questionnaire'
 $routes = @{
     Switching='Load'; Work='Load'; Memory='Memory'; Overview='Survey'
     Stutter='Gaming'; Fps='Gaming'; Boot='Startup'; SignIn='Startup'
-    Cpu='Load'; Ram='Load'; Battery='Hardware'; Heat='Hardware'
-    Crashes='Reliability'; Display='Reliability'; Restarts='Reliability'
+    Cpu='Load'; Ram='Load'; Apps='Load'; Battery='Hardware'; Heat='Hardware'
+    Crashes='Reliability'; Hangs='Reliability'; Failures='Reliability'; Display='Reliability'; Restarts='Reliability'
     Space='Storage'; Drive='Storage'; Menus='Desktop'; Motion='Desktop'
 }
 $all = @(Get-QuickChoices)
@@ -135,4 +135,36 @@ $report = New-TestReport Reliability @(
 Check ((Read-TestResult Crashes $report -Names) -match 'CrashCanary.exe') 'name requested for one run'
 Check ((Read-TestResult Crashes $report) -notmatch 'Canary') 'no name carryover'
 Check ((Read-TestResult Crashes $report) -match '7 of 8') 'crash attribution without names'
+$both = Read-TestResult Apps $load
+Check ($both -match 'CPU ranking.*Group 1.*RAM ranking.*Group 2' -and $both -notmatch 'Canary') 'same anonymous groups'
+Check ((Read-TestResult Apps $load -Names) -match 'CPU ranking.*CPUCanary.*RAM ranking.*RamCanary') 'separate leaders'
+$incidents = New-TestReport Reliability ($report.observations + @(
+    New-Observation -Id reliability.app_hangs -Source 'Windows event log' -Value 128 -Unit count
+    New-Observation -Id reliability.hang_groups -Source 'Windows event log' -Unit apps -Value @(
+        [pscustomobject]@{name='HangCanary.exe';hangs=120;lastAgeSeconds=75}
+    )
+    New-Observation -Id reliability.hangs_unattributed -Source 'Windows event log' -Unit count -Value 8
+))
+$text = Read-TestResult Hangs $incidents -Names
+Check ($text -match 'HangCanary.*120 of 128 hangs.*lower bound' -and $text -notmatch 'CrashCanary') 'hang-only names and cap'
+Check ((Read-TestResult Crashes $incidents -Names) -notmatch 'HangCanary') 'crash-only names'
+Check ((Read-TestResult Failures $incidents) -notmatch 'Canary') 'anonymous incidents'
+Check ((Read-TestResult Failures $incidents -Names) -match 'CrashCanary.*HangCanary') 'both incident types'
+$phases = New-TestReport Startup @(
+    New-Observation -Id startup.latest_main_path_ms -Source 'Boot event log' -Unit ms -Value 23000
+    New-Observation -Id startup.latest_post_boot_ms -Source 'Boot event log' -Unit ms -Value 41000
+)
+Check ((Read-TestResult Boot $phases) -match 'Main path.*23 s.*Post-boot.*41 s') 'separate boot phases'
+$pause = New-TestReport Memory @(
+    New-Observation -Id available_mib -Source Sampling -Unit MiB -Value @(1024,250,290,280,800)
+    New-Observation -Id commit_percent -Source Sampling -Unit percent -Value @(75,95,99,90,88)
+    New-Observation -Id page_reads_sec -Source Sampling -Unit 'reads/s' -Value @(0,14,21,27,0)
+    New-Observation -Id sample_seconds -Source Sampling -Unit s -Value @(1,2,3,4,5)
+) 5
+$pause.run.window='Workload'
+Check ((Read-TestResult Memory $pause) -match 'memory_pressure.*2.*3.*4') 'show aligned signal times'
+$pause.observations[1].value=@(75,95,$null,90,88)
+$pause.findings = @(Get-Findings $pause.observations)
+Check ((Read-TestResult Memory $pause) -match '4/5 valid' -and (Read-TestResult Memory $pause) -notmatch 'memory_pressure') 'gaps are not measurements'
+Check ((Read-TestResult Memory $pause Review) -notmatch 'Next:|Success:') 'review ends at evidence'
 Write-Output "Quick Start passed $script:checks checks ($($PSVersionTable.PSVersion))."

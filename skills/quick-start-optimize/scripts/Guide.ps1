@@ -20,20 +20,22 @@ function Get-QuickChoices {
 
     $goal = 'Improve gaming'
     $question = 'What breaks your flow in the game?'
-    Choice Stutter 'Stutter or uneven frame pacing' Gaming 'gpu_3d_percent busy_core_percent available_mib reliability.display_resets power.source' 'display_resets memory_pressure busy_core gpu_3d_busy firmware_limit' `
+    Choice Stutter 'Stutter or uneven frame pacing' Gaming 'gpu_3d_percent busy_core_percent available_mib cpu_percent disk_latency_ms reliability.display_resets power.source' 'display_resets memory_pressure disk_stalls cpu_busy busy_core gpu_3d_busy firmware_limit' `
         'Check frame times in the same scene with an existing overlay. These counters cannot measure frame pacing.' 'Fewer frame-time spikes in the same scene.'
     Choice Fps 'Low sustained frame rate' Gaming 'gpu_3d_percent cpu_percent busy_core_percent graphics.current_refresh_hz power.source' 'gpu_3d_busy cpu_busy busy_core firmware_limit' `
         'Compare actual FPS in the same scene, resolution and power state. Refresh rate is not FPS.' 'Higher repeatable FPS without worse frame pacing.'
 
     $goal = 'Start Windows faster'
     $question = 'When are you waiting?'
-    Choice Boot 'Before sign-in' Startup 'startup.boot_samples startup.median_boot_ms startup.latest_boot_ms disk_health' 'slow_boot io_events' `
+    Choice Boot 'Before sign-in' Startup 'startup.boot_samples startup.median_boot_ms startup.latest_boot_ms startup.latest_main_path_ms startup.latest_post_boot_ms disk_health' 'slow_boot io_events' `
         'Time power-on to the sign-in screen on the next normal boot. Windows boot events can include later stages.' 'Less time to reach sign-in across comparable boots.'
-    Choice SignIn 'After sign-in, before I can work' Startup 'startup.registered_commands startup.boot_samples startup.latest_boot_ms free_gib' 'slow_boot low_space io_events' `
+    Choice SignIn 'After sign-in, before I can work' Startup 'startup.registered_commands startup.boot_samples startup.latest_boot_ms startup.latest_main_path_ms startup.latest_post_boot_ms free_gib' 'slow_boot low_space io_events' `
         'Check Startup impact in Task Manager. Registrations alone do not prove startup cost.' 'Less time from sign-in to a usable desktop.'
 
     $goal = 'Find heavy apps'
     $question = 'Which resource matters most?'
+    Choice Apps 'Top apps by CPU and private RAM' Load 'application.leaders cpu_percent available_mib commit_percent page_reads_sec sampler_cpu_percent' 'cpu_busy busy_core memory_pressure' `
+        'Match the resource pressure to a task that felt slow. A top rank alone cannot establish the cause.' 'Fewer pauses doing the same work.'
     Choice Cpu 'CPU use by app' Load 'application.leaders cpu_percent busy_core_percent sampler_cpu_percent' 'cpu_busy busy_core' `
         'Compare sustained CPU while the task is slow. A brief burst can lead the ranking.' 'A more responsive task under the same load.'
     Choice Ram 'Private RAM by app' Load 'application.leaders available_mib commit_percent page_reads_sec' 'memory_pressure' `
@@ -48,7 +50,11 @@ function Get-QuickChoices {
 
     $goal = 'Investigate instability'
     $question = 'What happened? No need to reproduce a crash.'
-    Choice Crashes 'Apps closing or hanging' Reliability 'reliability.app_crashes reliability.app_hangs reliability.crash_groups' 'recurring_crash app_instability' `
+    Choice Failures 'Apps closing or hanging' Reliability 'reliability.app_crashes reliability.app_hangs reliability.crash_groups reliability.hang_groups' 'recurring_crash recurring_hang app_instability' `
+        'Match the last event to the task. Separate closures from temporary hangs.' 'Fewer failures over comparable use.'
+    Choice Hangs 'Apps becoming unresponsive' Reliability 'reliability.app_hangs reliability.hang_groups' 'recurring_hang app_instability' `
+        'Match the latest hang to the task and whether the app recovered.' 'Fewer hangs over comparable use.'
+    Choice Crashes 'Apps closing unexpectedly' Reliability 'reliability.app_crashes reliability.crash_groups' 'recurring_crash app_instability' `
         'Match the latest incident to Reliability Monitor and check the affected app version. Avoid provoking a crash.' 'Fewer events during comparable use over the next week.'
     Choice Display 'Black screens or display resets' Reliability 'reliability.display_resets reliability.display_resets_last_age_seconds device.problem_count' 'display_resets device_review' `
         'Compare the reset time with the black screen and recent display driver changes.' 'No further resets during normal use.'
@@ -84,10 +90,10 @@ function Get-QuickPlan {
         Storage='Windows volume space, disk health and maintenance history'
         Startup='startup registrations, services, boot history, recent faults and system drive'
         Hardware='battery, available temperatures, CPU limits, devices, graphics, power and recent faults'
-        Reliability='seven days of fault counts, crash groups, device status and system drive'
+        Reliability='seven days of fault counts, crash and hang groups, device status and system drive'
     }
     $timed = $choice.mode -in 'Load','Gaming','Desktop','Memory','Survey'
-    $allowNames = $choice.id -in 'Cpu','Ram','Switching','Work','Crashes','Overview','Stutter','Fps'
+    $allowNames = $choice.id -in 'Apps','Cpu','Ram','Switching','Work','Failures','Hangs','Crashes','Overview','Stutter','Fps'
     if ($IncludeAppNames -and !$allowNames) { throw 'This focus does not offer app names.' }
     if ($Workload -and !$timed) { throw 'This focus uses a snapshot or existing history.' }
     [pscustomobject]@{

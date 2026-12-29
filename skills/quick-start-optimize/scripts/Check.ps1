@@ -36,10 +36,11 @@ if ($plan.seconds) { $parameters.Seconds = $plan.seconds }
 try {
     $report = & "$core/Collect.ps1" @parameters | & "$core/Read-Report.ps1" -IncludeAppNames:$plan.names | ConvertFrom-Json
     if (!$report -or $report.run.mode -ne $plan.mode -or $report.run.window -ne $plan.window -or
-        $report.run.requestedSeconds -ne $plan.seconds -or $report.schemaVersion -ne 3) { throw 'Unexpected response' }
+        $report.run.requestedSeconds -ne $plan.seconds -or $report.schemaVersion -ne 4) { throw 'Unexpected response' }
 } catch {
     throw 'No valid matching report. Stop here and check the installed pair and Windows script policy. Worker exit may be unconfirmed.'
 }
+. "$core/Findings.ps1"
 Format-QuickResult $plan $report
 . "$PSScriptRoot/Offer.ps1"
 Show-QuickOffer $plan $report

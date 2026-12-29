@@ -1,8 +1,26 @@
 # Raw Windows counters use 100ns processor ticks, not an English display name.
+function Get-LogicalProcessorCount {
+    # A process may have a smaller CPU allowance than the machine sampled by CIM.
+    foreach ($class in 'Win32_ComputerSystem','Win32_Processor') {
+        try {
+            $rows = @(Get-CimInstance -ClassName $class -Property NumberOfLogicalProcessors -OperationTimeoutSec 1 -ErrorAction Stop)
+            $count = 0
+            foreach ($row in $rows) {
+                $n = $row.NumberOfLogicalProcessors
+                if ($n -le 0 -or $n % 1) { $count = 0; break }
+                $count += $n
+            }
+            if ($count -gt 0) { return [int]$count }
+        } catch { continue }
+    }
+    [Environment]::ProcessorCount
+}
+
 function Get-CpuDelta($Before, $After, $Elapsed, $Processors) {
     if ($null -eq $Before -or $null -eq $After -or $Elapsed -le 0 -or
-        $Processors -le 0 -or $After -lt $Before) { return }
+        $Processors -le 0 -or [double]$Before -lt 0 -or $After -lt $Before -or [double]::IsInfinity($Elapsed)) { return }
     $used = 100.0 * ($After - $Before) / $Elapsed / $Processors
+    if ([double]::IsNaN($used) -or [double]::IsInfinity($used)) { return }
     [math]::Min(100.0, $used)
 }
 
@@ -125,78 +143,139 @@ function Measure-Frame($Before, $After, [int]$Processors, [switch]$MemoryOnly, $
 
     $apps = @{}
     $unclassified = 0
-    foreach ($key in $After.tasks.Keys) {
-        $task = $After.tasks[$key]
-        if ($null -ne $task.PrivateBytes -and $task.PrivateBytes -gt $point.max_private_bytes) {
-            $point.max_private_bytes = $task.PrivateBytes
-        }
-        if (!$Before.tasks -or !$Before.tasks[$key]) { continue }
-        $prev = $Before.tasks[$key]
-        $elapsed = [double]$task.Timestamp_Sys100NS - [double]$prev.Timestamp_Sys100NS
-        $share = Get-CpuDelta $prev.PercentProcessorTime $task.PercentProcessorTime $elapsed $Processors
-        if ($null -eq $share) { continue }
-        if ($task.IDProcess -eq $PID) { $point.sampler_cpu_percent = [math]::Round($share,1); continue }
-        if ($task.IDProcess -eq $ParentId) { continue }
-        if ($share -gt $point.max_process_percent) { $point.max_process_percent = [math]::Round($share,1) }
-        if ($null -eq $Totals -or $null -eq $task.WorkingSetPrivate -or $task.WorkingSetPrivate -lt 0) { continue }
-        if (!$Totals.ContainsKey($key)) {
-            $label = $task.Name -replace '#\d+$',''
-            if (!(Test-AppLabel $label)) { $label = $null }
-            $Totals[$key] = @{Name=$label; Samples=0; Sum=0.0; Peak=0.0; Ram=0L}
-        }
-        $entry = $Totals[$key]
-        $entry.Samples++
-        $entry.Sum += $share
-        if ($share -gt $entry.Peak) { $entry.Peak = $share }
-        if ($task.WorkingSetPrivate -gt $entry.Ram) { $entry.Ram = $task.WorkingSetPrivate }
+    if ($After -and $After.tasks) {
+        foreach ($key in $After.tasks.Keys) {
+            $task = $After.tasks[$key]
+            if (!$task) { continue }
+            $isObserver = ($task.IDProcess -eq $PID)
+            $isParent = ($ParentId -gt 0 -and $task.IDProcess -eq $ParentId)
+            if (!$isObserver -and !$isParent -and $task.PrivateBytes -ge 0 -and $task.PrivateBytes -le [uint64]::MaxValue) {
+                $privateBytes = [double]$task.PrivateBytes
+                if ($null -eq $point.max_private_bytes -or $privateBytes -gt $point.max_private_bytes) {
+                    $point.max_private_bytes = $task.PrivateBytes
+                }
+            }
+            if (!$Before -or !$Before.tasks -or !$Before.tasks[$key]) { continue }
+            $prev = $Before.tasks[$key]
+            if ($prev.Timestamp_Sys100NS -le 0 -or $task.Timestamp_Sys100NS -le $prev.Timestamp_Sys100NS) { continue }
+            $elapsed = $task.Timestamp_Sys100NS - $prev.Timestamp_Sys100NS
+            $share = Get-CpuDelta $prev.PercentProcessorTime $task.PercentProcessorTime $elapsed $Processors
+            if ($null -eq $share) { continue }
+            if ($isObserver) { $point.sampler_cpu_percent = [math]::Round($share,1); continue }
+            if ($isParent) { continue }
+            if ($share -gt $point.max_process_percent) { $point.max_process_percent = [math]::Round($share,1) }
+            if ($null -eq $Totals -or !($task.WorkingSetPrivate -ge 0 -and $task.WorkingSetPrivate -le [uint64]::MaxValue)) { continue }
+            if (!$Totals.ContainsKey($key)) {
+                $label = $task.Name -replace '#\d+$',''
+                if (!(Test-AppLabel $label)) { $label = $null }
+                $Totals[$key] = @{Name=$label; Samples=0; Sum=0.0; WeightedSum=0.0; WeightSum=0.0; Peak=0.0; Ram=0L}
+            }
+            $entry = $Totals[$key]
+            $entry.Samples++
+            $entry.Sum += $share
+            $entry.WeightedSum += $share * $elapsed
+            $entry.WeightSum += $elapsed
+            if ($share -gt $entry.Peak) { $entry.Peak = $share }
+            if ($task.WorkingSetPrivate -gt $entry.Ram) { $entry.Ram = $task.WorkingSetPrivate }
 
-        if ($null -eq $AppTotals) { continue }
-        $label = $entry.Name
-        if (!$label) { $unclassified++; continue }
-        if (!$apps.ContainsKey($label)) { $apps[$label] = @{Cpu=0.0; Ram=0L; Workers=0} }
-        $current = $apps[$label]
-        $current.Cpu += $share
-        $current.Ram += $task.WorkingSetPrivate
-        $current.Workers++
+            if ($null -eq $AppTotals) { continue }
+            $label = $entry.Name
+            if (!$label) { $unclassified++; continue }
+            if (!$apps.ContainsKey($label)) { $apps[$label] = @{Cpu=0.0; Ram=0L; Workers=0; ElapsedSum=0.0} }
+            $current = $apps[$label]
+            $current.Cpu += $share
+            $current.Ram += $task.WorkingSetPrivate
+            $current.Workers++
+            $current.ElapsedSum += $elapsed
+        }
     }
     # Take peaks of simultaneous totals. Individual process peaks need not coincide.
-    if ($apps.Count -or $unclassified) { $point.'application.unclassified' = $unclassified }
-    foreach ($label in $apps.Keys) {
-        $current = $apps[$label]
-        if (!$AppTotals.ContainsKey($label)) {
-            $AppTotals[$label] = @{Name=$label; Samples=0; Sum=0.0; Peak=0.0; Ram=0L; PeakProcesses=0}
+    if ($null -ne $AppTotals) {
+        if ($apps.Count -or $unclassified) { $point.'application.unclassified' = $unclassified }
+        foreach ($label in $apps.Keys) {
+            $current = $apps[$label]
+            if (!$current.Workers) { continue }
+            $appElapsed = $current.ElapsedSum / $current.Workers
+            if (!$AppTotals.ContainsKey($label)) {
+                $AppTotals[$label] = @{Name=$label; Samples=0; Sum=0.0; WeightedSum=0.0; WeightSum=0.0; Peak=0.0; Ram=0L; PeakProcesses=0}
+            }
+            $entry = $AppTotals[$label]
+            $cpuShare = [math]::Min(100.0, $current.Cpu)
+            $entry.Samples++
+            $entry.Sum += $cpuShare
+            $entry.WeightedSum += $cpuShare * $appElapsed
+            $entry.WeightSum += $appElapsed
+            if ($cpuShare -gt $entry.Peak) { $entry.Peak = $cpuShare }
+            if ($current.Ram -gt $entry.Ram) { $entry.Ram = $current.Ram }
+            if ($current.Workers -gt $entry.PeakProcesses) { $entry.PeakProcesses = $current.Workers }
         }
-        $entry = $AppTotals[$label]
-        $cpuShare = [math]::Min(100.0, $current.Cpu)
-        $entry.Samples++
-        $entry.Sum += $cpuShare
-        if ($cpuShare -gt $entry.Peak) { $entry.Peak = $cpuShare }
-        if ($current.Ram -gt $entry.Ram) { $entry.Ram = $current.Ram }
-        if ($current.Workers -gt $entry.PeakProcesses) { $entry.PeakProcesses = $current.Workers }
     }
     $point
 }
 
 function Get-ProcessLeaders($Totals, [switch]$IncludeAppNames, [switch]$Applications) {
+    if ($null -eq $Totals -or !$Totals.Count) { return }
     $limit = if ($Applications) { 5 } else { 3 }
-    $candidates = foreach ($entry in $Totals.Values) {
-        if (!$entry.Samples) { continue }
+    $candidates = @(foreach ($kv in $Totals.GetEnumerator()) {
+        $entry = $kv.Value
+        if (!$entry -or $entry.Samples -lt 1 -or $entry.Samples % 1) { continue }
+        $samples = [int]$entry.Samples
+        if ($null -ne $entry.WeightSum) {
+            if ($entry.WeightSum -le 0 -or $null -eq $entry.WeightedSum) { continue }
+            $avg = $entry.WeightedSum / $entry.WeightSum
+        } else { $avg = $entry.Sum / $samples }
+        if ([double]::IsNaN($avg) -or [double]::IsInfinity($avg) -or $avg -lt 0) { continue }
+        $peak = [double]$entry.Peak
+        $ram = $entry.Ram
+        $peakProcesses = $entry.PeakProcesses
         $label = $null
         if ($IncludeAppNames -and (Test-AppLabel $entry.Name)) { $label = $entry.Name }
         $item = [ordered]@{
-            name=$label; samples=$entry.Samples
-            avgCpuPercent=[math]::Round([math]::Min([double]$entry.Peak, $entry.Sum / $entry.Samples), 1)
-            peakCpuPercent=[math]::Round($entry.Peak, 1)
-            peakPrivateMiB=[math]::Round($entry.Ram / 1MB, 1)
+            name=$label; samples=$samples
+            avgCpuPercent=[math]::Round([math]::Min($peak, $avg), 1)
+            peakCpuPercent=[math]::Round($peak, 1)
+            peakPrivateMiB=[math]::Round($ram / 1MB, 1)
         }
-        if ($Applications) { $item.peakProcesses = $entry.PeakProcesses }
-        [pscustomobject]$item
+        if ($Applications) { $item.peakProcesses = $peakProcesses }
+        [pscustomobject]@{
+            Item=[pscustomobject]$item
+            NameKey=if ($null -ne $entry.Name) { ([string]$entry.Name).ToLowerInvariant() } else { '' }
+            SortKey=[string]$kv.Key
+            PeakProcesses=$peakProcesses
+        }
+    })
+    $cpuSort = @(
+        @{Expression={$_.Item.avgCpuPercent}; Descending=$true}
+        @{Expression={$_.Item.samples}; Descending=$true}
+        @{Expression={$_.Item.peakPrivateMiB}; Descending=$true}
+        @{Expression={$_.Item.peakCpuPercent}; Descending=$true}
+        @{Expression={$_.PeakProcesses}; Descending=$true}
+        @{Expression={$_.NameKey}; Descending=$false}
+        @{Expression={$_.SortKey}; Descending=$false}
+    )
+    $ramSort = @(
+        @{Expression={$_.Item.peakPrivateMiB}; Descending=$true}
+        @{Expression={$_.Item.avgCpuPercent}; Descending=$true}
+        @{Expression={$_.Item.samples}; Descending=$true}
+        @{Expression={$_.Item.peakCpuPercent}; Descending=$true}
+        @{Expression={$_.PeakProcesses}; Descending=$true}
+        @{Expression={$_.NameKey}; Descending=$false}
+        @{Expression={$_.SortKey}; Descending=$false}
+    )
+    $cpu = @($candidates | Where-Object { $_.Item.avgCpuPercent -gt 0 } |
+        Sort-Object -Property $cpuSort | Select-Object -First $limit)
+    $ram = @($candidates | Sort-Object -Property $ramSort | Select-Object -First $limit)
+    $seen = @{}
+    foreach ($row in $cpu) {
+        $seen[$row.SortKey] = $true
+        $row.Item
     }
-    $cpu = @($candidates | Where-Object { $_.avgCpuPercent -gt 0 } |
-        Sort-Object avgCpuPercent,samples,peakPrivateMiB -Descending | Select-Object -First $limit)
-    $ram = @($candidates | Sort-Object peakPrivateMiB,avgCpuPercent -Descending | Select-Object -First $limit)
-    $cpu
-    foreach ($entry in $ram) { if ($entry -notin $cpu) { $entry } }
+    foreach ($row in $ram) {
+        if (!$seen.ContainsKey($row.SortKey)) {
+            $seen[$row.SortKey] = $true
+            $row.Item
+        }
+    }
 }
 
 function Get-LoadEvidence {
@@ -218,8 +297,8 @@ function Get-LoadEvidence {
     $gaps = @{}
     $totals = @{}
     $appTotals = @{}
+    $logical = if ($MemoryOnly) { 0 } else { Get-LogicalProcessorCount }
     $previous = Get-CounterFrame -MemoryOnly:$MemoryOnly -Gaps $gaps
-    $logical = [Environment]::ProcessorCount
     New-Observation -Id sample_start -Source Stopwatch -Value ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()) -Unit unix_ms
     $clock = [Diagnostics.Stopwatch]::StartNew()
     for ($step = 1; $step -le $Seconds; $step++) {

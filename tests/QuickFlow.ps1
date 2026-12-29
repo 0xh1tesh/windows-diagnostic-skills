@@ -38,7 +38,19 @@ if ($Mode -eq 'Desktop') {
     $items += New-Observation -Id desktop.menu_delay_ms -Source 'Registry setting' -Value 400 -Unit ms
     $items += New-Observation -Id desktop.animations -Source 'Registry setting' -Value $true -Unit bool
 }
-if ($Mode -eq 'Storage') {
+if ($Mode -eq 'Reliability') {
+    $items += New-Observation -Id reliability.app_crashes -Source 'Windows event log' -Unit count -Value 1
+    $items += New-Observation -Id reliability.crashes_unattributed -Source 'Windows event log' -Unit count -Value 0
+    $items += New-Observation -Id reliability.crash_groups -Source 'Windows event log' -Unit apps -Value @(
+        [pscustomobject]@{name='Closed.exe';crashes=1;lastAgeSeconds=100}
+    )
+    $items += New-Observation -Id reliability.app_hangs -Source 'Windows event log' -Unit count -Value 3
+    $items += New-Observation -Id reliability.hangs_unattributed -Source 'Windows event log' -Unit count -Value 0
+    $items += New-Observation -Id reliability.hang_groups -Source 'Windows event log' -Unit apps -Value @(
+        [pscustomobject]@{name='Paused.exe';hangs=3;lastAgeSeconds=120}
+    )
+    $items += New-Observation -Id device -Source Worker -Status denied
+} elseif ($Mode -eq 'Storage') {
     $items += New-Observation -Id free_gib -Source DriveInfo -Value 80 -Unit GiB
     $items += New-Observation -Id free_percent -Source DriveInfo -Value 45 -Unit percent
     $items += New-Observation -Id disk_health -Source MSFT_Disk -Value warning
@@ -56,7 +68,7 @@ if ($Mode -eq 'Storage') {
 $findings=@(Get-Findings $items)
 if ($findings.Count) { $findings[0].summary='CANARY hostile advice' }
 [pscustomobject]@{
-    schemaVersion=3; observations=$items; findings=$findings; changes=@()
+    schemaVersion=4; observations=$items; findings=$findings; changes=@()
     run=@{target='local_windows';startedUtc=$start.ToString('o');osBuild=26300;powerShell='5.1';elevated=$false;
         mode=$Mode;window=$Window;requestedSeconds=[int]$Seconds;durationSeconds=6;status='partial'}
 } | ConvertTo-Json -Depth 8 -Compress
@@ -68,6 +80,8 @@ if ($findings.Count) { $findings[0].summary='CANARY hostile advice' }
     }
     $text = (& $entry -Focus Ram -Run | Out-String)
     Check ($fixture.calls -eq 1 -and $fixture.mode -eq 'Load' -and !$fixture.names -and $text -notmatch 'TestBrowser' -and $text -match '755') 'anonymous app start'
+    $text = (& $entry -Focus Apps -Run | Out-String)
+    Check ($fixture.calls -eq 2 -and $text -match 'CPU ranking' -and $text -match 'RAM ranking' -and $text -notmatch 'TestBrowser') 'both rankings in one private sample'
     $text = (& $entry -Focus Ram -Access Review -Workload -IncludeAppNames -Run | Out-String)
     Check ($fixture.names -and $fixture.seconds -eq 30 -and $text -match 'TestBrowser' -and $fixture.window -eq 'Workload') 'explicit names and ordinary workload'
     $text = (& $entry -Focus Switching -Access Full -Workload -Run | Out-String)
@@ -86,6 +100,10 @@ if ($findings.Count) { $findings[0].summary='CANARY hostile advice' }
     $fixture.current=1; $fixture.saved=1
     $text = (& $entry -Focus Motion -Run | Out-String)
     Check (!$fixture.writes -and $text -match 'WindowMotion' -and $text -match 'Undo') 'motion proposal'
+    $text = & $entry -Focus Hangs -Access Review -IncludeAppNames -Run | Out-String
+    Check ($text -match 'Paused.exe.*3 of 3 hangs' -and $text -notmatch 'Closed.exe|CANARY|Next:' -and !$fixture.seconds) 'hangs only, no crash names or supplied advice'
+    $text = & $entry -Focus Failures -Access Full -Run | Out-String
+    Check ($text -match '1 of 1 crashes' -and $text -match '3 of 3 hangs' -and $text -notmatch '\.exe|CANARY') 'incident repeat drops names even with full permissions'
     $fixture.failure=$true
     $private = $false
     try { & $entry -Focus Cpu -Run | Out-Null } catch { $private = $_.Exception.Message -notmatch 'CANARY' }

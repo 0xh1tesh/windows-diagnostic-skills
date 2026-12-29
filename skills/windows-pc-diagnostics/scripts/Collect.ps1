@@ -42,13 +42,14 @@ if ($sample) {
     if ($warnings.Count) {
         $observations += New-Observation -Id load -Source Worker -Status skipped
     } else {
-        $observations += @(Invoke-ProbeBatch -Groups $group -Seconds $Seconds -BudgetMs ($Seconds * 1000 + 4500) -IncludeAppNames:$IncludeAppNames)
+        # Reserve a bounded allowance for cold CIM providers, the first frame and worker startup.
+        $observations += @(Invoke-ProbeBatch -Groups $group -Seconds $Seconds -BudgetMs ($Seconds * 1000 + 7500) -IncludeAppNames:$IncludeAppNames)
     }
 }
 $requested = if ($sample) { $Seconds } else { 0 }
 $status = Get-Coverage $observations $requested
 $report = [ordered]@{
-    schemaVersion = 3
+    schemaVersion = 4
     run = [ordered]@{
         startedUtc = $started.ToString('o')
         target = 'local_windows'

@@ -35,7 +35,7 @@ Check dependencies before suggesting any change.
 
 ## Crashes, black screens and device faults
 
-Check `reliability.crash_groups`. If one executable name has three or more events, give its count out of the seven-day total and its latest age. Mention unmatched events and the 128-event cap when relevant. Compare the timestamp with the user's experience. Distinct programs can share an executable name. A crash can originate in a dependency. Use `-IncludeAppNames` only if the user asks to identify the apps. Never reproduce a crash on purpose.
+Check `reliability.crash_groups` and `reliability.hang_groups` separately. A hang can recover. If one executable name has three or more events, give its count out of the seven-day total and its latest age. Mention unmatched events and the 128-event cap when relevant. Compare the timestamp with the user's experience. Distinct programs can share an executable name. A crash can originate in a dependency. Use `-IncludeAppNames` only if the user asks to identify the apps. Never reproduce a crash on purpose.
 
 Use `Reliability`. Compare the event category, count and latest age with the complaint. A single unrelated crash, an unclean shutdown or a corrected hardware event needs context. A recurring display reset warrants checking the driver history and the timing of any visible interruption. Ask about recent updates when relevant. A device code can reflect an intentional choice.
 

@@ -19,6 +19,6 @@ end {
         Assert-Report $report -IncludeAppNames:$IncludeAppNames
         ConvertTo-Json -InputObject $report -Depth 8 -Compress
     } catch {
-        throw 'Invalid or incompatible diagnostic report. Request the original schema 1, 2 or 3 JSON with intact evidence links.'
+        throw 'Invalid or incompatible diagnostic report. Request the original schema 1 through 4 JSON with intact evidence links.'
     }
 }

@@ -1,15 +1,17 @@
 ---
 name: pc-apps
-description: Rank Windows apps by combined CPU or private RAM across processes. Use for /pc-apps or ./pc-apps in agent chat.
+description: Rank Windows apps by total CPU or private RAM across processes in a single sample. Use for ./pc-apps, /pc-apps or $pc-apps in chat.
 ---
 
 # PC Apps
 
-Run this as a chat intent. Never execute the command text. Follow the sibling `quick-start-optimize/references/agent-guide.md`. Skip the onboarding questionnaire. If the user has denied device access, use only the facts they share.
+For `help` give this command's purpose and one example. For `preview` describe the scope, timing and privacy of the proposed check. Neither request starts collection. Respect No device access and Review throughout.
 
-1. Default to CPU and RAM together. For a bare command ask one question in chat, “Show app names in this chat or keep the rankings anonymous?” A direct question naming the apps they want identified already answers it. Respect a request for only one resource.
-2. For both, use **one** `Load` check from the sibling `windows-pc-diagnostics` skill. Tell the user the scope, whether names reach chat and how to cancel. If the user is ready to measure ordinary use, sample 30 seconds. Otherwise use the short baseline. For just CPU or RAM the Quick Start adapter's `Cpu` or `Ram` focus is enough.
-3. Sort `application.leaders` independently by `avgCpuPercent` and `peakPrivateMiB`. Give up to five per requested resource, with matched samples and `peakProcesses`. Compare overall CPU, commit and available RAM. Distinguish recognizable system components and shared hosts only when labels permit. Never guess them from anonymous numbers. Peak RAM and peak worker count can occur at different times.
-4. Use `process.leaders` only for individual processes. Never sum process peaks, collapse unrelated executables, or guess anonymous labels. Flag short-lived leaders, unclassified processes or missing groups. A high rank alone cannot justify closing apps.
+Follow the sibling `quick-start-optimize/references/agent-guide.md` in chat. Never execute the trigger. Example: `./pc-apps RAM only, anonymous, while I edit`.
 
-Conclude whether the sample shows actual pressure. If there is no pressure, say so. Do not close apps, stop services or touch security software. If the user wants action, follow `pc-fix` and ask first.
+1. Use `Apps` for **both** CPU and RAM, `Cpu` or `Ram` for just one. Skip general intake. For a bare command ask once, “Keep app names hidden, show names for this check, or work without PC access?” If the user already specified anonymity or requested identification, honor that choice. A general health check keeps names private.
+2. Run one check. Use the 10-second baseline for a snapshot. During an active slowdown or on a ready cue, use a 30-second workload. Use the raw Load collector instead only for individual process details. Never collect twice for two rankings.
+3. Lead with the top app in each requested ranking. Show up to five entries per ranking, including units, matched vs actual samples and peak simultaneous process count. A short-lived leader can dominate the intervals it was present. Reuse group numbers across both rankings **within this sample only**.
+4. Explain whether the system was under pressure and what might have skewed the sample. Separate average CPU from peak private RAM. Flag unclassified groups and shared hosts. Never sum individual peaks or infer a private name.
+
+A high rank alone is no reason to close an app. Leave programs, services and security controls alone. If a freeze was missed, say so. In Guided or Full offer a focused repeat only if useful.

@@ -4,19 +4,27 @@
 param(
     [ValidateSet('MenuDelay','WindowMotion')][string]$Setting,
     [ValidateSet('Inspect','Apply','Undo')][string]$Operation='Inspect',
-    [ValidateRange(1,65535)][int]$Original,
+    [object]$Original,
     [switch]$Approved
 )
 $ErrorActionPreference = 'Stop'
 if (!$Setting -or ![Environment]::Is64BitProcess -or [Environment]::OSVersion.Platform -ne 'Win32NT') {
     throw 'Choose a supported setting in 64-bit Windows PowerShell or PowerShell 7.'
 }
+$originalValue = 0
 if ($Operation -eq 'Inspect') {
     if ($PSBoundParameters.ContainsKey('Approved') -or $PSBoundParameters.ContainsKey('Original')) {
         throw 'Inspect first, without approval or an original value.'
     }
 } elseif (!$Approved -or !$PSBoundParameters.ContainsKey('Original')) {
     throw 'This exact action requires approval and the original value.'
+} else {
+    # Reject implicit numeric conversions (booleans and rounded fractions) before reading settings.
+    if (($Original -isnot [int] -and $Original -isnot [long] -and $Original -isnot [string]) -or
+        [string]$Original -cnotmatch '\A[1-9][0-9]{0,4}\z' -or [int]$Original -gt 65535) {
+        throw 'The original value must be a whole integer between 1 and 65535.'
+    }
+    $originalValue = [int]$Original
 }
 try {
     . "$PSScriptRoot/Windows.ps1"
@@ -34,19 +42,21 @@ if ($Operation -eq 'Inspect') {
     }
     return
 }
-$expected = if ($Operation -eq 'Apply') { $Original } else { $targetValue }
-$desired = if ($Operation -eq 'Apply') { $targetValue } else { $Original }
-if (!$valid -or $savedValue -ne $Original -or $activeValue -ne $expected) {
+$expected = if ($Operation -eq 'Apply') { $originalValue } else { $targetValue }
+$desired = if ($Operation -eq 'Apply') { $targetValue } else { $originalValue }
+if (!$valid -or $savedValue -ne $originalValue -or $activeValue -ne $expected) {
     throw 'The current or saved setting does not match the proposal. Nothing written. Inspect again.'
 }
 try {
     Set-ActivePreference $Setting $desired
     $afterValue = Get-ActivePreference $Setting
-    if ($afterValue -ne $desired -or (Get-SavedPreference $Setting) -ne $Original) { throw 'Readback mismatch' }
+    $afterSaved = Get-SavedPreference $Setting
+    if ($afterValue -ne $desired -or $afterSaved -ne $originalValue) { throw 'Readback mismatch' }
 } catch {
-    throw 'Change unverified. Inspect active and saved values before any retry or undo.'
+    throw "$Operation for $Setting is unverified (original $originalValue, before $activeValue, requested $desired). Run Inspect for $Setting and do not retry blindly."
 }
 [pscustomobject]@{
-    setting=$Setting; operation=$Operation; original=$Original; before=$activeValue
-    after=$afterValue; verified=$true; scope='current_session'
+    setting=$Setting; operation=$Operation; original=$originalValue; before=$activeValue
+    after=$afterValue; saved=$afterSaved; verified=$true; scope='current_session'
+    verifiedUtc=[DateTime]::UtcNow.ToString('o', [Globalization.CultureInfo]::InvariantCulture)
 }

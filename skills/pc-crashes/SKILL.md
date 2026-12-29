@@ -1,15 +1,17 @@
 ---
 name: pc-crashes
-description: Identify repeated Windows app crashes, hangs and display resets over the past seven days. Use for /pc-crashes or ./pc-crashes in agent chat.
+description: Identify recurring Windows app crashes, hangs and display resets from seven days of existing records. Use ./pc-crashes, /pc-crashes or $pc-crashes in chat.
 ---
 
 # PC Crashes
 
-Handle the request in chat. Use the sibling `quick-start-optimize/references/agent-guide.md` and skip general intake.
+For `help` give this command's purpose and one example. For `preview` describe the scope, timing and privacy of the proposed check. Neither request starts collection. Respect No device access and Review throughout.
 
-- For a bare command ask whether to show executable names here or keep groups anonymous. If the user specifically asks which apps crashed, disclose that names will appear and use names for this check only.
-- Use `Crashes` or, for a specific black screen or unexpected shutdown, `Display` or `Restarts`. Respect existing limits and the intended PC. Avoid provoking a crash.
-- Give the leading seven-day crash counts, latest age, total and unmatched count where available. For a partial list label its sum as the supplied subtotal. Distinguish hangs and restarts. A count of 128 can be a lower bound. Several programs can share a filename. Do not identify an executable's publisher or assign fault from the name alone.
-- Ask whether the event timing matches the problem. With permission to review an existing report only, stay offline. For exceptions or missing history, ask for the smallest relevant redacted detail. Never ask for a complete log or dump.
+Use the sibling `quick-start-optimize/references/agent-guide.md`. Example: `./pc-crashes hangs only, anonymous`. Never execute the chat text or ask someone to reproduce a crash.
 
-A recurring executable is a lead. Avoid automatic repairs or disabling system features. Stop for drive danger. For a justified action use `pc-fix`.
+- For a bare command ask once, “Keep app names hidden, show names for this check, or work without PC access?” If the user explicitly asks which apps failed, announce that executable names will reach chat for this check only.
+- Use `Failures` for both closures and hangs, `Crashes` only for unexpected closures, `Hangs` only for unresponsive apps. A black screen uses `Display` and sudden shutdowns use `Restarts`. These are history checks. No timed sample.
+- Report crashes and hangs separately. Give each leading group, count out of the captured total, latest age, unattributed count and any events outside the top five. A total of 128 is a lower bound. Missing history is unknown. Separate anonymous tables have unrelated group numbers.
+- If the user gave a time, compare with the recorded interval. A repeated name is a lead. Never infer a publisher or cause. For older reports without hang groups, give the total and explain the gap. Avoid full logs or dumps.
+
+Stop for drive danger. Do not disable features or repair apps from event counts.

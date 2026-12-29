@@ -97,7 +97,8 @@ function Get-StartupEvidence {
         }
     }
 
-    $bootIds = 'startup.boot_samples', 'startup.latest_boot_ms', 'startup.median_boot_ms'
+    $bootIds = 'startup.boot_samples', 'startup.latest_boot_ms', 'startup.median_boot_ms',
+        'startup.latest_main_path_ms', 'startup.latest_post_boot_ms'
     Invoke-InventoryQuery 'Boot event log' $bootIds {
         $provider = 'Microsoft-Windows-Diagnostics-Performance'
         $channel = "$provider/Operational"
@@ -106,21 +107,45 @@ function Get-StartupEvidence {
             foreach ($id in $bootIds) { New-Observation -Id $id -Source 'Boot event log' -Status 'unsupported' }
             return
         }
-        $bootTimes = @(foreach ($event in (Get-InventoryEvents $channel $provider 100 (Get-Date).AddDays(-30) 8)) {
-            # Read the named duration field. Formatted messages can contain paths and be localized.
-            try { $xml = [xml]($event.ToXml()) } finally {
+        $bootTimes = @()
+        $latestPhases = $null
+        foreach ($event in (Get-InventoryEvents $channel $provider 100 (Get-Date).AddDays(-30) 8)) {
+            # Read the named duration fields. Formatted messages can contain paths and be localized.
+            try {
+                $xml = [xml]::new()
+                $xml.XmlResolver = $null
+                $xml.LoadXml($event.ToXml())
+            } finally {
                 if ($event -is [System.IDisposable]) { $event.Dispose() }
             }
             $value = $xml.SelectSingleNode('/*[local-name()="Event"]/*[local-name()="EventData"]/*[local-name()="Data" and @Name="BootTime"]')
             $milliseconds = 0
             if ($null -ne $value -and [int]::TryParse($value.InnerText, [ref]$milliseconds) -and $milliseconds -gt 0) {
-                $milliseconds
+                $bootTimes += $milliseconds
+                if ($null -eq $latestPhases) {
+                    $latestPhases = [ordered]@{}
+                    foreach ($phase in @(
+                        @{ Id = 'startup.latest_main_path_ms'; Name = 'MainPathBootTime' }
+                        @{ Id = 'startup.latest_post_boot_ms'; Name = 'BootPostBootTime' }
+                    )) {
+                        $node = $xml.SelectSingleNode("/*[local-name()='Event']/*[local-name()='EventData']/*[local-name()='Data' and @Name='$($phase.Name)']")
+                        $phaseMs = 0
+                        if ($null -ne $node -and
+                            [int]::TryParse($node.InnerText, [System.Globalization.NumberStyles]::None, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$phaseMs) -and
+                            $phaseMs -gt 0 -and $phaseMs -le $milliseconds) {
+                            $latestPhases[$phase.Id] = $phaseMs
+                        } else {
+                            $latestPhases[$phase.Id] = $null
+                        }
+                    }
+                }
             }
-        })
+        }
         New-Observation -Id 'startup.boot_samples' -Source 'Boot event log' -Value $bootTimes.Count -Unit 'count'
         if ($bootTimes.Count -eq 0) {
-            New-Observation -Id 'startup.latest_boot_ms' -Source 'Boot event log' -Status 'unsupported'
-            New-Observation -Id 'startup.median_boot_ms' -Source 'Boot event log' -Status 'unsupported'
+            foreach ($id in 'startup.latest_boot_ms', 'startup.median_boot_ms', 'startup.latest_main_path_ms', 'startup.latest_post_boot_ms') {
+                New-Observation -Id $id -Source 'Boot event log' -Status 'unsupported'
+            }
             return
         }
         $sorted = @($bootTimes | Sort-Object)
@@ -129,10 +154,27 @@ function Get-StartupEvidence {
         $median = ([double]$sorted[$lower] + $sorted[$upper]) / 2
         New-Observation -Id 'startup.latest_boot_ms' -Source 'Boot event log' -Value $bootTimes[0] -Unit 'ms'
         New-Observation -Id 'startup.median_boot_ms' -Source 'Boot event log' -Value $median -Unit 'ms'
+        foreach ($id in $latestPhases.Keys) {
+            if ($null -ne $latestPhases[$id]) {
+                New-Observation -Id $id -Source 'Boot event log' -Value $latestPhases[$id] -Unit 'ms'
+            } else {
+                New-Observation -Id $id -Source 'Boot event log' -Status 'unsupported'
+            }
+        }
     }
 }
 
-function Get-CrashAttribution($Events, $Now, [switch]$IncludeAppNames) {
+function Get-AppAttribution {
+    param(
+        $Events,
+        $Now,
+        [string]$GroupId,
+        [string]$UnattributedId,
+        [string]$CountProperty,
+        [string]$DataXPath,
+        [switch]$IncludeAppNames
+    )
+
     $groups = @{}
     $unknown = 0
     foreach ($event in $Events) {
@@ -142,28 +184,40 @@ function Get-CrashAttribution($Events, $Now, [switch]$IncludeAppNames) {
             $xml = [xml]::new()
             $xml.XmlResolver = $null
             $xml.LoadXml($event.ToXml())
-            $field = $xml.SelectSingleNode("/*[local-name()='Event']/*[local-name()='EventData']/*[local-name()='Data'][@Name='AppName' or @Name='ApplicationName']")
+            $field = $xml.SelectSingleNode($DataXPath)
             if (!$field -or !(Test-AppLabel $field.InnerText) -or $field.InnerText -notmatch '\.exe\z') { continue }
             $label = $field.InnerText
             $age = $null
-            if ($event.TimeCreated -is [datetime]) {
+            if ($event.PSObject.Properties['TimeCreated'] -and $event.TimeCreated -is [datetime]) {
                 $age = [long][math]::Max(0, [math]::Floor(($Now.ToUniversalTime() - $event.TimeCreated.ToUniversalTime()).TotalSeconds))
             }
             if (!$groups.ContainsKey($label)) {
-                $groups[$label] = [pscustomobject]@{ name=$null; crashes=0; lastAgeSeconds=$null }
-                if ($IncludeAppNames) { $groups[$label].name = $label }
+                $entry = [ordered]@{ name = $null }
+                $entry[$CountProperty] = 0
+                $entry.lastAgeSeconds = $null
+                if ($IncludeAppNames) { $entry.name = $label }
+                $groups[$label] = [pscustomobject]$entry
             }
             $item = $groups[$label]
-            $item.crashes++
+            $item.$CountProperty++
             if ($null -ne $age -and ($null -eq $item.lastAgeSeconds -or $age -lt $item.lastAgeSeconds)) {
                 $item.lastAgeSeconds = $age
             }
             $unknown--
         } catch { continue }
     }
-    $top = @($groups.Values | Sort-Object @{Expression='crashes';Descending=$true},lastAgeSeconds | Select-Object -First 5)
-    New-Observation -Id reliability.crash_groups -Source 'Windows event log' -Value $top -Unit apps
-    New-Observation -Id reliability.crashes_unattributed -Source 'Windows event log' -Value $unknown -Unit count
+    $top = @($groups.Values | Sort-Object @{Expression=$CountProperty;Descending=$true},lastAgeSeconds | Select-Object -First 5)
+    New-Observation -Id $GroupId -Source 'Windows event log' -Value $top -Unit apps
+    New-Observation -Id $UnattributedId -Source 'Windows event log' -Value $unknown -Unit count
+}
+
+function Get-CrashAttribution($Events, $Now, [switch]$IncludeAppNames) {
+    Get-AppAttribution -Events $Events -Now $Now `
+        -GroupId 'reliability.crash_groups' `
+        -UnattributedId 'reliability.crashes_unattributed' `
+        -CountProperty 'crashes' `
+        -DataXPath "/*[local-name()='Event']/*[local-name()='EventData']/*[local-name()='Data'][@Name='AppName' or @Name='ApplicationName']" `
+        -IncludeAppNames:$IncludeAppNames
 }
 
 function Get-ReliabilityEvidence {
@@ -184,6 +238,7 @@ function Get-ReliabilityEvidence {
     foreach ($signal in $eventSignals) {
         $ids = @($signal.Id)
         if ($signal.Id -eq 'reliability.app_crashes') { $ids += 'reliability.crash_groups','reliability.crashes_unattributed' }
+        if ($signal.Id -eq 'reliability.app_hangs') { $ids += 'reliability.hang_groups','reliability.hangs_unattributed' }
         Invoke-InventoryQuery 'Windows event log' $ids {
             # Counts at the cap are lower bounds.
             $events = @(Get-InventoryEvents $signal.Log $signal.EventProvider $signal.Code $since 128 -Level $signal['Level'])
@@ -192,6 +247,13 @@ function Get-ReliabilityEvidence {
                 if ($events.Count -gt 0) { $latest = $events[0].TimeCreated }
                 if ($signal.Id -eq 'reliability.app_crashes') {
                     Get-CrashAttribution $events $now -IncludeAppNames:$IncludeAppNames
+                } elseif ($signal.Id -eq 'reliability.app_hangs') {
+                    Get-AppAttribution -Events $events -Now $now `
+                        -GroupId 'reliability.hang_groups' `
+                        -UnattributedId 'reliability.hangs_unattributed' `
+                        -CountProperty 'hangs' `
+                        -DataXPath "/*[local-name()='Event']/*[local-name()='EventData']/*[local-name()='Data'][@Name='AppName']" `
+                        -IncludeAppNames:$IncludeAppNames
                 }
             } finally {
                 foreach ($event in $events) {

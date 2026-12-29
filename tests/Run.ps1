@@ -72,6 +72,44 @@ function Assert-Rejected([string]$InputText, [string]$Reason) {
     Assert-Check $rejected $Reason
 }
 Assert-Rejected ($sample.Replace('"schemaVersion": 1','"schemaVersion": 99')) 'unknown version'
+& {
+    $report = $sample | ConvertFrom-Json
+    $report.schemaVersion = 4
+    $report.run.mode = 'Startup'
+    $report.run.requestedSeconds = 0
+    $report.observations = @(
+        New-Observation -Id reliability.app_hangs -Source 'Windows event log' -Unit count -Value 6
+        New-Observation -Id reliability.hangs_unattributed -Source 'Windows event log' -Unit count -Value 1
+        New-Observation -Id reliability.hang_groups -Source 'Windows event log' -Unit apps -Value @(
+            [pscustomobject]@{name='Editor.exe';hangs=4;lastAgeSeconds=120}
+            [pscustomobject]@{name='Other.exe';hangs=1;lastAgeSeconds=$null}
+        )
+        New-Observation -Id startup.latest_boot_ms -Source 'Boot event log' -Unit ms -Value 42000
+        New-Observation -Id startup.latest_main_path_ms -Source 'Boot event log' -Unit ms -Value 32000
+        New-Observation -Id startup.latest_post_boot_ms -Source 'Boot event log' -Unit ms -Value 10000
+        New-Observation -Id disk_mapping -Source Storage -Status unsupported
+    )
+    foreach ($row in $report.observations) { $row.atUtc = $report.run.startedUtc }
+    $report.findings = @(Get-Findings $report.observations)
+    $json = $report | ConvertTo-Json -Depth 8 -Compress
+    $filtered = $json | & "$scripts/Read-Report.ps1"
+    Assert-Check ($filtered -match 'recurring_hang' -and $filtered -notmatch 'Editor|Other.exe') 'recompute hang findings without revealing names'
+    Assert-Check (($json | & "$scripts/Read-Report.ps1" -IncludeAppNames) -match 'Editor.exe') 'one report may identify a hang group'
+    Assert-Rejected ($json.Replace('"schemaVersion":4','"schemaVersion":3')) 'reject v4 evidence in old reports'
+    Assert-Rejected ($json.Replace('"hangs":4','"hangs":3')) 'unaccounted hang events'
+    Assert-Rejected ($json.Replace('"hangs":4','"crashes":4')) 'crash field in hang table'
+    Assert-Rejected ($json.Replace('Other.exe','EDITOR.EXE')) 'duplicate executable in hang events'
+    Assert-Rejected ($json.Replace('Editor.exe','C:\\CANARY.exe')) 'paths in hang tables'
+    Assert-Rejected ($json.Replace('"value":32000','"value":54000')) 'phase longer than boot'
+    Assert-Rejected ($json.Replace('"value":32000','"value":32000.2')) 'fractional boot field'
+    $report.observations = @($report.observations | Where-Object id -notlike 'startup.*')
+    $report.observations[2].value = @()
+    $report.observations[1].value = 0
+    $report.observations[0].value = 0
+    $report.findings = @()
+    $none = $report | ConvertTo-Json -Depth 8 -Compress | & "$scripts/Read-Report.ps1"
+    Assert-Check ($none -match 'hang_groups' -and $none -notmatch 'recurring_hang') 'observed zero hangs'
+}
 Assert-Rejected ($sample.Replace('["free_gib","free_percent"]','["free_gib","missing"]')) 'dangling evidence'
 Assert-Rejected ($sample.Replace('0.75','"CANARY"')) 'wrong value type'
 Assert-Rejected ($sample.Replace('DriveInfo','hostile CANARY')) 'unexpected source'
@@ -139,7 +177,7 @@ foreach ($invalid in @(@{Mode='Fix'}, @{Window='Unknown'}, @{Seconds=2}, @{Secon
 & "$PSScriptRoot/Containment.ps1"
 if ($Smoke) {
     $storage = & "$scripts/Collect.ps1" -Mode Storage | & "$scripts/Read-Report.ps1" | ConvertFrom-Json
-    Assert-Check ($storage.schemaVersion -eq 3) 'report version'
+    Assert-Check ($storage.schemaVersion -eq 4) 'report version'
     $space = $storage.observations | Where-Object id -eq free_gib
     $volume = [IO.DriveInfo]::new([Environment]::SystemDirectory.Substring(0,2))
     Assert-Check ($space.status -eq 'observed' -and [math]::Abs($space.value - $volume.TotalFreeSpace/1GB) -lt 1) 'compare current space'
@@ -152,6 +190,8 @@ if ($Smoke) {
     Assert-Check ($survey.observations.id -contains 'reliability.crash_groups' -or $survey.observations.id -contains 'reliability') 'crash coverage or worker gap'
     Assert-Check (($survey.observations.id -contains 'process.leaders' -and $survey.observations.id -contains 'gpu_3d_percent') -or $survey.observations.id -contains 'load') 'timed coverage or worker gap'
     Assert-Check (($survey.observations.id -contains 'application.leaders' -and $survey.observations.id -contains 'application.unclassified') -or $survey.observations.id -contains 'load') 'app coverage or worker gap'
+    Assert-Check ($survey.observations.id -contains 'reliability.hang_groups' -or $survey.observations.id -contains 'reliability') 'hang coverage or worker gap'
+    Assert-Check ($survey.observations.id -contains 'startup.latest_main_path_ms' -or $survey.observations.id -contains 'startup') 'boot phase or worker gap'
     Assert-Check ($survey.changes.Count -eq 0 -and $survey.run.durationSeconds -lt 30) 'bounded read-only survey'
     $failed = @($survey.observations | Where-Object { $_.source -eq 'Worker' -and $_.status -eq 'failed' })
     Assert-Check (!$failed.Count) "no failed workers: $($failed.id)"

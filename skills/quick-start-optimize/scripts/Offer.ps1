@@ -1,6 +1,6 @@
 # A guided run may prepare an offer. No scripted run can approve it.
 function Show-QuickOffer($Plan, $Report) {
-    if ($Plan.access -eq 'Review' -or $Report.run.status -eq 'blocked' -or
+    if (!$Plan.access -or $Plan.access -notin @('Guided','Full') -or $Report.run.status -eq 'blocked' -or
         @($Report.findings | Where-Object impact -eq urgent).Count) { return }
 
     switch ($Plan.choice.id) {
@@ -23,7 +23,15 @@ function Show-QuickOffer($Plan, $Report) {
     $command = Join-Path $PSScriptRoot 'SessionFix.ps1'
     try { $offer = & $command -Setting $setting -Operation Inspect }
     catch { 'No proposal. Could not check the active and saved preferences.'; return }
-    if ($offer.original -ne [int]$observed.value -or $offer.original -ne $offer.active) {
+    if ($offer.original -ne [int]$observed.value) {
+        'No proposal. The active and saved settings differ or changed during collection.'
+        return
+    }
+    if ($offer.active -eq $offer.target -and $offer.original -ne $offer.active) {
+        "No proposal. The proposed setting ($($offer.target)) is already active for this session while the saved preference remains $($offer.original). Ownership is unknown. Leave it as is."
+        return
+    }
+    if ($offer.original -ne $offer.active) {
         'No proposal. The active and saved settings differ or changed during collection.'
         return
     }
@@ -34,5 +42,5 @@ function Show-QuickOffer($Plan, $Report) {
     "Proposal: $description for this Windows session only. [$setting]"
     "Trade-off: $tradeoff Saved preferences stay unchanged. Some apps may ignore this setting."
     "Verify: $test"
-    "Undo: restore $original with pc-undo after approval. No action taken."
+    "Undo: restore $original with ./pc-undo after approval. No action taken."
 }

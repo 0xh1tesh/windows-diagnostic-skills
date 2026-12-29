@@ -20,7 +20,7 @@ function Assert-Fields($Object, [string[]]$Names) {
     }
 }
 
-function Get-ModeGroups([string]$Mode, [int]$Version=3) {
+function Get-ModeGroups([string]$Mode, [int]$Version=4) {
     $modes = @{
         Survey = 'Volume','Storage','Reliability','Startup','Maintenance','Device','Power','Graphics','Desktop','Load'
         Storage = 'Volume','Storage','Maintenance'
@@ -38,7 +38,7 @@ function Get-ModeGroups([string]$Mode, [int]$Version=3) {
     $modes[$Mode]
 }
 
-function Get-MetricContract([int]$Version=3) {
+function Get-MetricContract([int]$Version=4) {
     $metrics = @{}
     function Add-Metrics($Group, $Source, $Unit, [string[]]$Ids) {
         foreach ($id in $Ids) { $metrics[$id] = @{ group=$Group; source=$Source; unit=$Unit } }
@@ -112,24 +112,30 @@ function Get-MetricContract([int]$Version=3) {
         Add-Metrics Load Sampling applications application.leaders
         Add-Metrics Load Sampling count application.unclassified
     }
+    if ($Version -ge 4) {
+        Add-Metrics Reliability 'Windows event log' apps reliability.hang_groups
+        Add-Metrics Reliability 'Windows event log' count reliability.hangs_unattributed
+        Add-Metrics Startup 'Boot event log' ms startup.latest_main_path_ms,startup.latest_post_boot_ms
+    }
     $metrics
 }
 
 function Assert-AppTable($Row, [switch]$IncludeAppNames) {
-    $crashes = $Row.unit -eq 'apps'
+    $events = $Row.unit -eq 'apps'
+    $field = if ($Row.id -eq 'reliability.hang_groups') { 'hangs' } else { 'crashes' }
     $items = $Row.value
     $applications = $Row.unit -eq 'applications'
-    $limit = if ($applications) { 10 } elseif ($crashes) { 5 } else { 6 }
-    if ($items -isnot [array] -or $items.Count -gt $limit -or (!$crashes -and !$items.Count)) { throw 'table size' }
+    $limit = if ($applications) { 10 } elseif ($events) { 5 } else { 6 }
+    if ($items -isnot [array] -or $items.Count -gt $limit -or (!$events -and !$items.Count)) { throw 'table size' }
     $labels = @{}
     $last = 128
     foreach ($item in $items) {
-        if ($crashes) {
-            Assert-Fields $item name,crashes,lastAgeSeconds
+        if ($events) {
+            Assert-Fields $item name,$field,lastAgeSeconds
             $age = $item.lastAgeSeconds
-            if (!(Test-Number $item.crashes) -or $item.crashes % 1 -or $item.crashes -lt 1 -or $item.crashes -gt $last -or
-                ($null -ne $age -and (!(Test-Number $age) -or $age % 1 -or $age -lt 0))) { throw 'crash group' }
-            $last = $item.crashes
+            if (!(Test-Number $item.$field) -or $item.$field % 1 -or $item.$field -lt 1 -or $item.$field -gt $last -or
+                ($null -ne $age -and (!(Test-Number $age) -or $age % 1 -or $age -lt 0))) { throw 'event group' }
+            $last = $item.$field
         } else {
             if ($applications) {
                 Assert-Fields $item name,samples,avgCpuPercent,peakCpuPercent,peakPrivateMiB,peakProcesses
@@ -144,8 +150,8 @@ function Assert-AppTable($Row, [switch]$IncludeAppNames) {
                 $item.peakCpuPercent -gt 100) { throw 'process range' }
         }
         if ($null -ne $item.name) {
-            if (!(Test-AppLabel $item.name) -or ($crashes -and $item.name -notmatch '\.exe\z')) { throw 'label' }
-            if ($applications) {
+            if (!(Test-AppLabel $item.name) -or ($events -and $item.name -notmatch '\.exe\z')) { throw 'label' }
+            if ($applications -or $events) {
                 if ($labels.ContainsKey($item.name)) { throw 'duplicate application' }
                 $labels[$item.name] = $true
             }
@@ -155,7 +161,7 @@ function Assert-AppTable($Row, [switch]$IncludeAppNames) {
     }
 }
 
-function Assert-Observations([object[]]$Rows, [string[]]$Groups, [switch]$Complete, [int]$Version=3, [switch]$IncludeAppNames) {
+function Assert-Observations([object[]]$Rows, [string[]]$Groups, [switch]$Complete, [int]$Version=4, [switch]$IncludeAppNames) {
     $metrics = Get-MetricContract $Version
     $workerIds = 'volume','storage','maintenance','startup','reliability','device','graphics','power','desktop','load','memory'
     if ($Version -ge 2) { $workerIds += 'hardware' }
@@ -220,13 +226,22 @@ function Assert-Observations([object[]]$Rows, [string[]]$Groups, [switch]$Comple
             }
         }
     }
-    if ($seen.'reliability.crash_groups'.status -eq 'observed' -or $seen.'reliability.crashes_unattributed'.status -eq 'observed') {
-        $total = $seen.'reliability.app_crashes'.value
-        $listed = $seen.'reliability.crash_groups'.value
-        $accounted = $seen.'reliability.crashes_unattributed'.value
-        if ($null -eq $total -or $total -gt 128 -or $null -eq $accounted -or $null -eq $listed) { throw 'crash coverage' }
-        foreach ($item in $listed) { $accounted += $item.crashes }
-        if ($accounted -gt $total -or ($listed.Count -lt 5 -and $accounted -ne $total)) { throw 'crash counts' }
+    foreach ($field in 'crashes','hangs') {
+        $table = if ($field -eq 'crashes') { 'reliability.crash_groups' } else { 'reliability.hang_groups' }
+        $total = $seen["reliability.app_$field"].value
+        $listed = $seen[$table].value
+        $accounted = $seen["reliability.${field}_unattributed"].value
+        if ($total -gt 128) { throw 'event cap' }
+        if ($null -eq $listed -and $null -eq $accounted) { continue }
+        if ($null -eq $total -or $null -eq $accounted -or $null -eq $listed) { throw 'event coverage' }
+        foreach ($item in $listed) { $accounted += $item.$field }
+        if ($accounted -gt $total -or ($listed.Count -lt 5 -and $accounted -ne $total)) { throw 'event counts' }
+    }
+    foreach ($id in 'startup.latest_main_path_ms','startup.latest_post_boot_ms') {
+        $phase = $seen[$id].value
+        if ($null -ne $phase -and ($phase % 1 -or $phase -gt $seen.'startup.latest_boot_ms'.value)) {
+            throw 'boot phase'
+        }
     }
     foreach ($table in 'process.leaders','application.leaders') {
         foreach ($leader in $seen[$table].value) {
@@ -270,7 +285,7 @@ function Get-Coverage($Rows, [int]$RequestedSeconds = 0) {
 
 function Assert-Report($Report, [switch]$IncludeAppNames) {
     Assert-Fields $Report schemaVersion,run,observations,findings,changes
-    if (!(Test-Number $Report.schemaVersion) -or $Report.schemaVersion -notin 1,2,3 -or
+    if (!(Test-Number $Report.schemaVersion) -or $Report.schemaVersion -notin 1,2,3,4 -or
         $Report.observations -isnot [array] -or $Report.changes -isnot [array] -or
         $Report.changes.Count -or $Report.findings -isnot [array]) { throw 'schema' }
     $run = $Report.run

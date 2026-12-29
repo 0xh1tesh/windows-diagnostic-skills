@@ -16,7 +16,7 @@ Eight chat commands guide an AI agent through Windows performance checks. Start 
 
 **Try this in chat**
 
-> `/quick-start-optimize` My laptop freezes when I switch from my browser to my editor. Keep both open, hide app names, and ask me before changing anything.
+> `./quick-start-optimize` My laptop freezes when I switch from my browser to my editor. Keep both open, hide app names, and ask me before changing anything.
 
 Quick Start asks up to three questions before checking the PC. It skips anything you've already answered.
 
@@ -43,20 +43,36 @@ Choose **one** location per agent. Project paths start at your workspace root. P
 
 The table reflects documented `SKILL.md` support. End-to-end testing across all six clients is still pending. Available actions depend on each client's permissions and controls.
 
-The `/` shortcuts below are chat examples. Your client may use a picker or a different prefix. Agents that load this project's [AGENTS.md](AGENTS.md) also recognize `./quick-start-optimize` and `$quick-start-optimize` in chat. No terminal commands are needed to use the skills.
+Use these shortcuts in chat. Your client may use a picker or a different prefix. Agents that follow [AGENTS.md](AGENTS.md) recognize `./quick-start-optimize`, `/quick-start-optimize` and `$quick-start-optimize`. You don't need a terminal.
 
 ## Eight commands
+
+Add **help** for an example or **preview** to see the scope of a check or change. Both stay in chat without reading the PC.
 
 | I want to… | Use in chat | What I get |
 | --- | --- | --- |
 | Start with a symptom | [`/quick-start-optimize`](skills/quick-start-optimize/SKILL.md) | One focused check for a slowdown, battery drain, heat, low disk space or another concern. Add `help` to see the shortcuts. |
 | Find heavy apps | [`/pc-apps`](skills/pc-apps/SKILL.md) | Separate rankings for average CPU and peak private RAM, grouping processes by executable name. |
-| Investigate crashes | [`/pc-crashes`](skills/pc-crashes/SKILL.md) | Repeated crashes, hangs or display resets from the last seven days, with counts and timing where available. |
-| Explain a slow startup | [`/pc-startup`](skills/pc-startup/SKILL.md) | A distinction between time spent booting and the wait for a usable desktop after sign-in. |
+| Investigate crashes | [`/pc-crashes`](skills/pc-crashes/SKILL.md) | Separate crash and hang rankings for seven days, including recent occurrences and unattributed events. |
+| Explain a slow startup | [`/pc-startup`](skills/pc-startup/SKILL.md) | Latest and median boot times, with main path and post-boot activity when Windows recorded them. |
 | Troubleshoot a game | [`/pc-gaming`](skills/pc-gaming/SKILL.md) | A check for stutter, low FPS or black screens during normal play. |
 | Try one change | [`/pc-fix`](skills/pc-fix/SKILL.md) | A specific proposal with its downside, success test and undo steps. You decide whether the agent applies it. |
 | Check the result | [`/pc-compare`](skills/pc-compare/SKILL.md) | A before-and-after comparison that flags differences in workload, power source or timing. |
 | Reverse a change | [`/pc-undo`](skills/pc-undo/SKILL.md) | A check of the recorded and current values before you approve restoration. |
+
+### Shortcuts to try
+
+| Chat message | What happens |
+| --- | --- |
+| `./quick-start-optimize help` | Lists all eight shortcuts. |
+| `./pc-apps anonymous, review only` | Ranks CPU and RAM from one sample. Group numbers match across those two lists only. |
+| `./pc-crashes hangs only, show names` | Identifies apps that stopped responding. Crash names stay out of the reply. |
+| `./pc-startup after sign-in, keep sync running` | Focuses on the wait for a usable desktop while preserving your sync app. |
+| `./pc-gaming stutter, preview` | Describes the check and what reaches chat before you play. |
+| `./pc-compare same export, 82 s before and 65 s after` | Calculates 17 seconds saved and explains what one pair cannot prove. |
+| `./pc-fix preview` or `./pc-undo preview` | Reviews the change already discussed without touching the PC. |
+
+For an agreed workload check, say **ready** when you're doing the task. Say **skip** to drop it or **stop** to cancel. A 30-second sample can show roughly when pressure appeared. Compare those times with the pauses you noticed. **Again** repeats a clear, safe check with names hidden unless you request them again.
 
 ## Access and privacy
 
