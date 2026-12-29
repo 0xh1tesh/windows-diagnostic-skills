@@ -31,3 +31,10 @@ try {
 } finally {
     if ([IO.File]::Exists($temporary)) { Remove-Item -LiteralPath $temporary }
 }
+
+# Embed the verified bundle for offline, per-user installation.
+$compiler = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+$exe = Join-Path $dist 'WindowsDiagnosticSkills.exe'
+& $compiler /nologo /target:winexe /optimize+ /reference:System.IO.Compression.dll "/resource:$destination,skills.zip" "/out:$exe" "$PSScriptRoot\Installer.cs"
+if ($LASTEXITCODE) { throw 'Installer compilation failed.' }
+Write-Output "$((Get-FileHash $exe -Algorithm SHA256).Hash)  $exe"
